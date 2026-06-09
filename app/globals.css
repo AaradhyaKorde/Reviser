@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: #f0fdf4;
+  --color-surface: #dcfce7;
+  --color-surface-hover: #bbf7d0;
+  --color-primary: #16a34a;
+  --color-primary-dark: #15803d;
+  --color-accent: #86efac;
+  --color-text: #14532d;
+  --color-text-muted: #166534;
+  --color-easy: #4ade80;
+  --color-medium: #fbbf24;
+  --color-hard: #f87171;
+  --font-sans: var(--font-nunito), system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-text antialiased;
+    font-family: var(--font-sans);
+  }
+}
+
+@layer utilities {
+  .card-shadow {
+    box-shadow: 0 4px 20px rgba(22, 163, 74, 0.12);
+  }
+
+  .card-shadow-lg {
+    box-shadow: 0 8px 32px rgba(22, 163, 74, 0.18);
+  }
+
+  .flip-card {
+    perspective: 1000px;
+  }
+
+  .flip-card-inner {
+    transform-style: preserve-3d;
+  }
+
+  .flip-card-front,
+  .flip-card-back {
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+
+  .flip-card-back {
+    transform: rotateY(180deg);
+  }
+}
