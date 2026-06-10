@@ -19,6 +19,13 @@ import {
 } from "firebase/storage";
 import { getFirebaseDb, getFirebaseStorage } from "@/lib/firebase/config";
 import { stripUndefined } from "@/lib/firebase/sanitize";
+import {
+  userDecksPath,
+  userFlashcardsPath,
+  userSessionsPath,
+  imageStoragePath,
+  deckImagesFolderPath,
+} from "@/lib/firebase/paths";
 import { isDue, getNextReviewAt } from "@/lib/spaced-repetition";
 import { blobToBase64, base64ToBlob } from "@/lib/compress-image";
 import type {
@@ -70,19 +77,24 @@ export class FirebaseRepository implements IRepository {
   }
 
   private decksCol() {
-    return collection(this.db, "users", this.userId, "decks");
+    return collection(this.db, ...userDecksPath(this.userId));
   }
 
   private flashcardsCol() {
-    return collection(this.db, "users", this.userId, "flashcards");
+    return collection(this.db, ...userFlashcardsPath(this.userId));
   }
 
   private sessionsCol() {
-    return collection(this.db, "users", this.userId, "sessions");
+    return collection(this.db, ...userSessionsPath(this.userId));
   }
 
   private imagePath(deckId: string, imageId: string, mimeType: string): string {
-    return `users/${this.userId}/images/${deckId}/${imageId}.${extensionForMime(mimeType)}`;
+    return imageStoragePath(
+      this.userId,
+      deckId,
+      imageId,
+      extensionForMime(mimeType)
+    );
   }
 
   async getDecks(options?: {
@@ -298,7 +310,7 @@ export class FirebaseRepository implements IRepository {
   ): Promise<StoredImage | undefined> {
     const extensions = ["jpg", "png", "webp", "gif", "bin"];
     for (const ext of extensions) {
-      const storagePath = `users/${this.userId}/images/${deckId}/${imageId}.${ext}`;
+      const storagePath = imageStoragePath(this.userId, deckId, imageId, ext);
       try {
         const storageRef = ref(this.storage, storagePath);
         const bytes = await getBytes(storageRef);
@@ -339,7 +351,7 @@ export class FirebaseRepository implements IRepository {
   ): Promise<boolean> {
     const extensions = ["jpg", "png", "webp", "gif", "bin"];
     for (const ext of extensions) {
-      const storagePath = `users/${this.userId}/images/${deckId}/${imageId}.${ext}`;
+      const storagePath = imageStoragePath(this.userId, deckId, imageId, ext);
       try {
         await deleteObject(ref(this.storage, storagePath));
         return true;
@@ -514,7 +526,7 @@ export class FirebaseRepository implements IRepository {
 
   async deleteAllImagesForDeck(deckId: string): Promise<void> {
     try {
-      const folderRef = ref(this.storage, `users/${this.userId}/images/${deckId}`);
+      const folderRef = ref(this.storage, deckImagesFolderPath(this.userId, deckId));
       const listing = await listAll(folderRef);
       await Promise.all(listing.items.map((item) => deleteObject(item)));
     } catch {

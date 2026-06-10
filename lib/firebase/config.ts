@@ -1,5 +1,10 @@
 import { initializeApp, getApps, type FirebaseApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
+import {
+  getAuth,
+  setPersistence,
+  browserLocalPersistence,
+  type Auth,
+} from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
@@ -13,6 +18,7 @@ const firebaseConfig = {
 };
 
 let app: FirebaseApp | undefined;
+let authPersistenceReady: Promise<Auth | null> | null = null;
 
 export function getFirebaseApp(): FirebaseApp | null {
   if (typeof window === "undefined") return null;
@@ -23,9 +29,24 @@ export function getFirebaseApp(): FirebaseApp | null {
   return app;
 }
 
-export function getFirebaseAuth() {
+export function getFirebaseAuth(): Auth | null {
   const firebaseApp = getFirebaseApp();
   return firebaseApp ? getAuth(firebaseApp) : null;
+}
+
+export async function getFirebaseAuthAsync(): Promise<Auth | null> {
+  const firebaseApp = getFirebaseApp();
+  if (!firebaseApp) return null;
+
+  if (!authPersistenceReady) {
+    authPersistenceReady = (async () => {
+      const auth = getAuth(firebaseApp);
+      await setPersistence(auth, browserLocalPersistence);
+      return auth;
+    })();
+  }
+
+  return authPersistenceReady;
 }
 
 export function getFirebaseDb() {

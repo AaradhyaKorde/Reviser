@@ -5,39 +5,43 @@ import {
   useContext,
   useEffect,
   useState,
+  useCallback,
   type ReactNode,
 } from "react";
-import { onAuthReady } from "./auth";
+import { subscribeToAuth, signOutUser } from "./auth";
+import { LoginForm } from "@/components/auth/LoginForm";
 import { LeafSprite } from "@/components/mascots";
 
 interface AuthContextValue {
   uid: string | null;
+  email: string | null;
   ready: boolean;
-  error: string | null;
+  signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue>({
   uid: null,
+  email: null,
   ready: false,
-  error: null,
+  signOut: async () => {},
 });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [uid, setUid] = useState<string | null>(null);
+  const [email, setEmail] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    onAuthReady()
-      .then((user) => {
-        setUid(user.uid);
-        setReady(true);
-      })
-      .catch((err) => {
-        console.error("Firebase auth failed:", err);
-        setError(err instanceof Error ? err.message : "Authentication failed");
-        setReady(true);
-      });
+    const unsubscribe = subscribeToAuth((user) => {
+      setUid(user?.uid ?? null);
+      setEmail(user?.email ?? null);
+      setReady(true);
+    });
+    return unsubscribe;
+  }, []);
+
+  const signOut = useCallback(async () => {
+    await signOutUser();
   }, []);
 
   if (!ready) {
@@ -49,20 +53,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     );
   }
 
-  if (error || !uid) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-background gap-4 p-6 text-center">
-        <p className="text-lg font-bold text-text">Could not connect to Firebase</p>
-        <p className="text-text-muted max-w-md">{error ?? "Unknown error"}</p>
-        <p className="text-sm text-text-muted">
-          Enable Anonymous Auth, Firestore, and Storage in the Firebase Console.
-        </p>
-      </div>
-    );
+  if (!uid) {
+    return <LoginForm />;
   }
 
   return (
-    <AuthContext.Provider value={{ uid, ready, error }}>{children}</AuthContext.Provider>
+    <AuthContext.Provider value={{ uid, email, ready, signOut }}>
+      {children}
+    </AuthContext.Provider>
   );
 }
 

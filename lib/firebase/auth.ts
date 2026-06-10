@@ -1,18 +1,26 @@
 import {
   onAuthStateChanged,
-  signInAnonymously,
+  signInWithEmailAndPassword,
+  signOut,
   type User,
 } from "firebase/auth";
-import { getFirebaseAuth } from "./config";
+import { getFirebaseAuth, getFirebaseAuthAsync } from "./config";
 
-export async function ensureAnonymousAuth(): Promise<User> {
-  const auth = getFirebaseAuth();
+export async function signInWithEmail(
+  email: string,
+  password: string
+): Promise<User> {
+  const auth = await getFirebaseAuthAsync();
   if (!auth) throw new Error("Firebase Auth is not available");
 
-  if (auth.currentUser) return auth.currentUser;
-
-  const result = await signInAnonymously(auth);
+  const result = await signInWithEmailAndPassword(auth, email, password);
   return result.user;
+}
+
+export async function signOutUser(): Promise<void> {
+  const auth = await getFirebaseAuthAsync();
+  if (!auth) throw new Error("Firebase Auth is not available");
+  await signOut(auth);
 }
 
 export function getCurrentUserId(): string | null {
@@ -20,27 +28,24 @@ export function getCurrentUserId(): string | null {
   return auth?.currentUser?.uid ?? null;
 }
 
-export function onAuthReady(): Promise<User> {
-  const auth = getFirebaseAuth();
-  if (!auth) return Promise.reject(new Error("Firebase Auth is not available"));
+export function subscribeToAuth(
+  callback: (user: User | null) => void
+): () => void {
+  let unsubscribe: (() => void) | undefined;
+  let cancelled = false;
 
-  return new Promise((resolve, reject) => {
-    const unsubscribe = onAuthStateChanged(
-      auth,
-      async (user) => {
-        unsubscribe();
-        try {
-          if (user) {
-            resolve(user);
-          } else {
-            const signedIn = await signInAnonymously(auth);
-            resolve(signedIn.user);
-          }
-        } catch (err) {
-          reject(err);
-        }
-      },
-      reject
-    );
-  });
+  getFirebaseAuthAsync()
+    .then((auth) => {
+      if (cancelled || !auth) {
+        if (!auth) callback(null);
+        return;
+      }
+      unsubscribe = onAuthStateChanged(auth, callback);
+    })
+    .catch(() => callback(null));
+
+  return () => {
+    cancelled = true;
+    unsubscribe?.();
+  };
 }
