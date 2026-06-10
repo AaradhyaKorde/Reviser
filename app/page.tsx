@@ -9,6 +9,7 @@ import type { DashboardStats, DeckWithStats } from "@/lib/types";
 import { DeckCard } from "@/components/deck/DeckCard";
 import { Button } from "@/components/ui/Button";
 import { GreenOwl, LeafSprite, SleepyBlob } from "@/components/mascots";
+import { MigrationBanner } from "@/components/migration/MigrationBanner";
 
 export default function DashboardPage() {
   const repo = useRepository();
@@ -26,6 +27,7 @@ export default function DashboardPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">
+      <MigrationBanner />
       <motion.section
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}

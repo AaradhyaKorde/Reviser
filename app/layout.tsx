@@ -1,9 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Nunito } from "next/font/google";
 import "./globals.css";
-import { RepositoryProvider } from "@/lib/repository/context";
-import { Sidebar, BottomNav } from "@/components/layout/Nav";
-import { InstallPromptBanner } from "@/components/layout/InstallPrompt";
+import { Providers } from "@/components/layout/Providers";
 
 const nunito = Nunito({
   subsets: ["latin"],
@@ -38,16 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="apple-touch-icon" href="/icons/icon-192.png" />
       </head>
       <body className={`${nunito.variable} font-sans`}>
-        <RepositoryProvider>
-          <div className="flex min-h-screen">
-            <Sidebar />
-            <div className="flex flex-1 flex-col pb-20 md:pb-0">
-              <main className="flex-1 px-4 py-6 md:px-8 md:py-8">{children}</main>
-            </div>
-          </div>
-          <BottomNav />
-          <InstallPromptBanner />
-        </RepositoryProvider>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

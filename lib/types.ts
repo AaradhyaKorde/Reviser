@@ -91,6 +91,7 @@ export interface StoredImage {
   blob: Blob;
   mimeType: string;
   deckId: string;
+  storagePath?: string;
 }
 
 export interface SessionRating {

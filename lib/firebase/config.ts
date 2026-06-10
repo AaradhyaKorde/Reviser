@@ -1,4 +1,5 @@
 import { initializeApp, getApps, type FirebaseApp } from "firebase/app";
+import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
@@ -20,6 +21,11 @@ export function getFirebaseApp(): FirebaseApp | null {
     app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
   }
   return app;
+}
+
+export function getFirebaseAuth() {
+  const firebaseApp = getFirebaseApp();
+  return firebaseApp ? getAuth(firebaseApp) : null;
 }
 
 export function getFirebaseDb() {
