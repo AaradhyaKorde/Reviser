@@ -4,8 +4,8 @@ export default function OfflinePage() {
       <span className="text-6xl">📡</span>
       <h1 className="mt-4 text-2xl font-bold text-text">You&apos;re Offline</h1>
       <p className="mt-2 max-w-sm text-text-muted">
-        Reviser works offline! Your decks and flashcards are stored locally. Reopen the app when
-        you&apos;re back online for updates.
+        Reviser needs an internet connection to load your flashcards from the cloud.
+        Reconnect and reopen the app to continue studying.
       </p>
     </div>
   );

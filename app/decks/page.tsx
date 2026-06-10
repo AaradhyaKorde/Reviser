@@ -19,17 +19,25 @@ export default function DecksPage() {
   const [subject, setSubject] = useState("");
   const [tag, setTag] = useState("");
   const [color, setColor] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    repo.getAllTags().then(setAllTags);
+    repo.getAllTags().then(setAllTags).catch(() => {});
   }, [repo]);
 
   useEffect(() => {
-    repo.getDecks({ search, sort, subject, tag, color }).then(setDecks);
+    setError(null);
+    repo
+      .getDecks({ search, sort, subject, tag, color })
+      .then(setDecks)
+      .catch(() => setError("Failed to load decks. Please try again."));
   }, [repo, search, sort, subject, tag, color]);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
+      {error && (
+        <p className="rounded-xl bg-hard/20 px-4 py-2 text-sm text-red-800">{error}</p>
+      )}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-extrabold text-text">My Decks 📚</h1>

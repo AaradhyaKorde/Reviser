@@ -18,6 +18,7 @@ import { FlashcardListItem } from "@/components/flashcard/FlashcardListItem";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { Modal } from "@/components/ui/Modal";
+import { NotFound } from "@/components/ui/NotFound";
 
 export default function DeckDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -29,45 +30,76 @@ export default function DeckDetailPage() {
   const [cards, setCards] = useState<Flashcard[]>([]);
   const [filter, setFilter] = useState<CardFilterOption>("all");
   const [showDelete, setShowDelete] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [d, c] = await Promise.all([
-      repo.getDeck(id),
-      repo.getFlashcards(id, filter),
-    ]);
-    setDeck(d ?? null);
-    setCards(c);
+    try {
+      const [d, c] = await Promise.all([
+        repo.getDeck(id),
+        repo.getFlashcards(id, filter),
+      ]);
+      if (!d) {
+        setNotFound(true);
+        setDeck(null);
+      } else {
+        setDeck(d);
+        setCards(c);
+      }
+    } catch {
+      setError("Failed to load deck. Please try again.");
+    }
   }, [repo, id, filter]);
 
   useEffect(() => {
-    load();
+    setLoading(true);
+    setNotFound(false);
+    setError(null);
+    load().finally(() => setLoading(false));
   }, [load]);
 
   const handleDelete = async () => {
-    await repo.deleteDeck(id);
-    router.push("/decks");
+    try {
+      await repo.deleteDeck(id);
+      router.push("/decks");
+    } catch {
+      setError("Failed to delete deck. Please try again.");
+      setShowDelete(false);
+    }
   };
 
   const handleExport = async () => {
-    const json = await repo.exportDeck(id);
-    const blob = new Blob([json], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${deck?.title ?? "deck"}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const json = await repo.exportDeck(id);
+      const blob = new Blob([json], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${deck?.title ?? "deck"}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError("Failed to export deck. Please try again.");
+    }
   };
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const text = await file.text();
-    await repo.importDeck(text);
-    load();
+    setImportError(null);
+    try {
+      const text = await file.text();
+      await repo.importDeck(text);
+      await load();
+    } catch {
+      setImportError("Failed to import deck. Check the file format and try again.");
+    }
+    e.target.value = "";
   };
 
-  if (!deck) {
+  if (loading) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center">
         <p className="animate-pulse text-text-muted">Loading deck...</p>
@@ -75,8 +107,31 @@ export default function DeckDetailPage() {
     );
   }
 
+  if (notFound) {
+    return <NotFound title="Deck not found" />;
+  }
+
+  if (error && !deck) {
+    return (
+      <div className="flex min-h-[40vh] flex-col items-center justify-center gap-4 text-center">
+        <p className="rounded-xl bg-hard/20 px-4 py-2 text-sm text-red-800">{error}</p>
+        <Link href="/decks">
+          <Button>Back to Decks</Button>
+        </Link>
+      </div>
+    );
+  }
+
+  if (!deck) return null;
+
   return (
     <div className="mx-auto max-w-4xl space-y-6">
+      {error && (
+        <p className="rounded-xl bg-hard/20 px-4 py-2 text-sm text-red-800">{error}</p>
+      )}
+      {importError && (
+        <p className="rounded-xl bg-hard/20 px-4 py-2 text-sm text-red-800">{importError}</p>
+      )}
       <div
         className="rounded-3xl border-2 border-primary/10 p-6 card-shadow"
         style={{ backgroundColor: deck.color }}

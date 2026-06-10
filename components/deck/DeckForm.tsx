@@ -26,6 +26,7 @@ export function DeckForm({ deck, onSuccess, onCancel }: DeckFormProps) {
   const repo = useRepository();
   const [tagSuggestions, setTagSuggestions] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const { register, handleSubmit, watch, setValue } = useForm<DeckFormData>({
     defaultValues: {
@@ -41,11 +42,12 @@ export function DeckForm({ deck, onSuccess, onCancel }: DeckFormProps) {
   const tags = watch("tags");
 
   useEffect(() => {
-    repo.getAllTags().then(setTagSuggestions);
+    repo.getAllTags().then(setTagSuggestions).catch(() => {});
   }, [repo]);
 
   const onSubmit = async (data: DeckFormData) => {
     setSaving(true);
+    setError(null);
     try {
       const payload = {
         title: data.title.trim(),
@@ -58,6 +60,8 @@ export function DeckForm({ deck, onSuccess, onCancel }: DeckFormProps) {
         ? await repo.updateDeck(deck.id, payload)
         : await repo.createDeck(payload);
       onSuccess(result);
+    } catch {
+      setError("Failed to save deck. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -104,6 +108,9 @@ export function DeckForm({ deck, onSuccess, onCancel }: DeckFormProps) {
         <label className="mb-1.5 block text-sm font-semibold text-text">Tags</label>
         <TagInput tags={tags} onChange={(t) => setValue("tags", t)} suggestions={tagSuggestions} />
       </div>
+      {error && (
+        <p className="rounded-xl bg-hard/20 px-4 py-2 text-sm text-red-800">{error}</p>
+      )}
       <div className="flex gap-3 pt-2">
         <Button type="submit" disabled={saving}>
           {saving ? "Saving..." : deck ? "Update Deck" : "Create Deck"}

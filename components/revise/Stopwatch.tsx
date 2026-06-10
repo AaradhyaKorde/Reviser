@@ -47,20 +47,21 @@ export function Stopwatch({ running, onToggle, elapsedMs }: StopwatchProps) {
 
 export function useStopwatch() {
   const [startedAt, setStartedAt] = useState<number | null>(null);
-  const [pausedAt, setPausedAt] = useState<number | null>(null);
   const [accumulated, setAccumulated] = useState(0);
   const [running, setRunning] = useState(false);
 
   const start = () => {
-    if (!startedAt) setStartedAt(Date.now());
+    if (!startedAt) {
+      setStartedAt(Date.now());
+    } else if (!running) {
+      setStartedAt(Date.now());
+    }
     setRunning(true);
-    setPausedAt(null);
   };
 
   const pause = () => {
     if (running && startedAt) {
-      setAccumulated((a) => a + Date.now() - (pausedAt ?? startedAt));
-      setPausedAt(Date.now());
+      setAccumulated((a) => a + Date.now() - startedAt);
     }
     setRunning(false);
   };
@@ -70,12 +71,11 @@ export function useStopwatch() {
   const getElapsed = (): number => {
     if (!startedAt) return accumulated;
     if (!running) return accumulated;
-    return accumulated + Date.now() - (pausedAt ?? startedAt);
+    return accumulated + Date.now() - startedAt;
   };
 
   const reset = () => {
     setStartedAt(null);
-    setPausedAt(null);
     setAccumulated(0);
     setRunning(false);
   };

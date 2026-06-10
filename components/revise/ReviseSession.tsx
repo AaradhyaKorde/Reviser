@@ -39,24 +39,33 @@ export function ReviseSession({ deckId, mode = "due", global = false }: ReviseSe
   const [ratings, setRatings] = useState<SessionRating[]>([]);
   const [done, setDone] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [rateError, setRateError] = useState<string | null>(null);
   const [startedAt] = useState(Date.now());
 
   useEffect(() => {
     const load = async () => {
-      let loaded: Flashcard[];
-      if (global) {
-        loaded = await repo.getDueFlashcards();
-      } else if (deckId) {
-        loaded =
-          mode === "due"
-            ? await repo.getDueFlashcards(deckId)
-            : await repo.getFlashcards(deckId, "all");
-      } else {
-        loaded = [];
+      setLoading(true);
+      setLoadError(null);
+      try {
+        let loaded: Flashcard[];
+        if (global) {
+          loaded = await repo.getDueFlashcards();
+        } else if (deckId) {
+          loaded =
+            mode === "due"
+              ? await repo.getDueFlashcards(deckId)
+              : await repo.getFlashcards(deckId, "all");
+        } else {
+          loaded = [];
+        }
+        setCards(shuffle(loaded));
+        if (loaded.length > 0) stopwatch.start();
+      } catch {
+        setLoadError("Failed to load cards. Please try again.");
+      } finally {
+        setLoading(false);
       }
-      setCards(shuffle(loaded));
-      setLoading(false);
-      if (loaded.length > 0) stopwatch.start();
     };
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -109,15 +118,20 @@ export function ReviseSession({ deckId, mode = "due", global = false }: ReviseSe
 
   const handleRate = async (difficulty: Difficulty) => {
     if (!current) return;
-    await repo.rateFlashcard(current.id, difficulty);
-    const newRatings = [...ratings, { cardId: current.id, difficulty }];
-    setRatings(newRatings);
-    setFlipped(false);
+    setRateError(null);
+    try {
+      await repo.rateFlashcard(current.id, difficulty);
+      const newRatings = [...ratings, { cardId: current.id, difficulty }];
+      setRatings(newRatings);
+      setFlipped(false);
 
-    if (index + 1 >= cards.length) {
-      await finishSession();
-    } else {
-      setIndex(index + 1);
+      if (index + 1 >= cards.length) {
+        await finishSession();
+      } else {
+        setIndex(index + 1);
+      }
+    } catch {
+      setRateError("Failed to save rating. Please try again.");
     }
   };
 
@@ -125,6 +139,15 @@ export function ReviseSession({ deckId, mode = "due", global = false }: ReviseSe
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <p className="text-text-muted animate-pulse">Loading cards... 📚</p>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 text-center">
+        <p className="rounded-xl bg-hard/20 px-4 py-2 text-sm text-red-800">{loadError}</p>
+        <Button onClick={() => router.back()}>Go Back</Button>
       </div>
     );
   }
@@ -172,12 +195,16 @@ export function ReviseSession({ deckId, mode = "due", global = false }: ReviseSe
       <main className="flex flex-1 flex-col items-center justify-center gap-6 p-4 overflow-y-auto">
         {current && (
           <FlashcardFlip
+            deckId={current.deckId}
             front={current.front}
             back={current.back}
             flipped={flipped}
             onFlip={() => setFlipped(!flipped)}
             color={current.color}
           />
+        )}
+        {rateError && (
+          <p className="rounded-xl bg-hard/20 px-4 py-2 text-sm text-red-800">{rateError}</p>
         )}
         {flipped && <DifficultyRating onRate={handleRate} />}
         {!flipped && (

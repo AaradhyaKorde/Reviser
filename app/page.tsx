@@ -15,19 +15,23 @@ export default function DashboardPage() {
   const repo = useRepository();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [recentDecks, setRecentDecks] = useState<DeckWithStats[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([repo.getDashboardStats(), repo.getDecks({ sort: "lastStudied" })]).then(
-      ([s, decks]) => {
+    Promise.all([repo.getDashboardStats(), repo.getDecks({ sort: "lastStudied" })])
+      .then(([s, decks]) => {
         setStats(s);
         setRecentDecks(decks.slice(0, 6));
-      }
-    );
+      })
+      .catch(() => setError("Failed to load dashboard. Please refresh the page."));
   }, [repo]);
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">
       <MigrationBanner />
+      {error && (
+        <p className="rounded-xl bg-hard/20 px-4 py-2 text-sm text-red-800">{error}</p>
+      )}
       <motion.section
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}

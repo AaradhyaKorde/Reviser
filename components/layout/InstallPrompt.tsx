@@ -42,7 +42,7 @@ export function InstallPromptBanner() {
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="font-bold">📱 Install Reviser</p>
-          <p className="text-sm opacity-90">Study offline on your home screen!</p>
+          <p className="text-sm opacity-90">Quick access from your home screen!</p>
         </div>
         <button onClick={dismiss} aria-label="Dismiss">
           <X className="h-5 w-5" />

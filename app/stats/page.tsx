@@ -15,15 +15,16 @@ export default function StatsPage() {
   const [stats, setStats] = useState<{ dueToday: number; streak: number; totalCards: number } | null>(
     null
   );
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([repo.getSessions(), repo.getDecks(), repo.getDashboardStats()]).then(
-      ([s, d, dash]) => {
+    Promise.all([repo.getSessions(), repo.getDecks(), repo.getDashboardStats()])
+      .then(([s, d, dash]) => {
         setSessions(s);
         setDecks(d);
         setStats({ dueToday: dash.dueToday, streak: dash.streak, totalCards: dash.totalCards });
-      }
-    );
+      })
+      .catch(() => setError("Failed to load stats. Please try again."));
   }, [repo]);
 
   const deckMap = new Map(decks.map((d) => [d.id, d]));
@@ -47,6 +48,10 @@ export default function StatsPage() {
           <p className="text-text-muted">Track your revision journey</p>
         </div>
       </div>
+
+      {error && (
+        <p className="rounded-xl bg-hard/20 px-4 py-2 text-sm text-red-800">{error}</p>
+      )}
 
       {stats && (
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">

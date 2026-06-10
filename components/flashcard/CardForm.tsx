@@ -32,10 +32,17 @@ interface CardFormProps {
 export function CardForm({ deckId, card, onSuccess, onCancel }: CardFormProps) {
   const repo = useRepository();
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [tagSuggestions, setTagSuggestions] = useState<string[]>([]);
   const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
+  const [pendingDeleteIds, setPendingDeleteIds] = useState<string[]>([]);
+  const [sessionUploadIds, setSessionUploadIds] = useState<string[]>([]);
   const frontInputRef = useRef<HTMLInputElement>(null);
   const backInputRef = useRef<HTMLInputElement>(null);
+
+  const originalImageIds = useRef(
+    new Set([...(card?.front.imageIds ?? []), ...(card?.back.imageIds ?? [])])
+  );
 
   const { register, handleSubmit, watch, setValue } = useForm<CardFormData>({
     defaultValues: {
@@ -52,7 +59,7 @@ export function CardForm({ deckId, card, onSuccess, onCancel }: CardFormProps) {
   const backImageIds = watch("back.imageIds");
 
   useEffect(() => {
-    repo.getAllTags().then(setTagSuggestions);
+    repo.getAllTags().then(setTagSuggestions).catch(() => {});
   }, [repo]);
 
   useEffect(() => {
@@ -60,34 +67,56 @@ export function CardForm({ deckId, card, onSuccess, onCancel }: CardFormProps) {
       const allIds = [...frontImageIds, ...backImageIds];
       const urls: Record<string, string> = {};
       for (const id of allIds) {
-        const img = await repo.getImage(id);
+        const img = await repo.getImage(id, deckId);
         if (img) urls[id] = fileToBlobUrl(img.blob);
       }
       setPreviewUrls(urls);
     };
     loadPreviews();
-  }, [frontImageIds, backImageIds, repo]);
+  }, [frontImageIds, backImageIds, deckId, repo]);
+
+  const handleCancel = async () => {
+    for (const id of sessionUploadIds) {
+      await repo.deleteImage(id, deckId).catch(() => {});
+    }
+    onCancel?.();
+  };
 
   const handleImageUpload = async (side: "front" | "back", files: FileList | null) => {
     if (!files?.length) return;
+    setError(null);
     const ids = side === "front" ? [...frontImageIds] : [...backImageIds];
-    for (const file of Array.from(files)) {
-      const compressed = await compressImage(file);
-      const saved = await repo.saveImage(deckId, compressed, compressed.type);
-      ids.push(saved.id);
+    const uploaded: string[] = [];
+    try {
+      for (const file of Array.from(files)) {
+        const compressed = await compressImage(file);
+        const saved = await repo.saveImage(deckId, compressed, compressed.type);
+        ids.push(saved.id);
+        uploaded.push(saved.id);
+      }
+      setSessionUploadIds((prev) => [...prev, ...uploaded]);
+      setValue(`${side}.imageIds`, ids);
+    } catch {
+      setError("Failed to upload image. Please try again.");
     }
-    setValue(`${side}.imageIds`, ids);
   };
 
-  const removeImage = async (side: "front" | "back", imageId: string) => {
+  const removeImage = (side: "front" | "back", imageId: string) => {
     const field = side === "front" ? "front.imageIds" : "back.imageIds";
     const ids = (side === "front" ? frontImageIds : backImageIds).filter((id) => id !== imageId);
     setValue(field, ids);
-    await repo.deleteImage(imageId);
+
+    if (originalImageIds.current.has(imageId)) {
+      setPendingDeleteIds((prev) => [...prev, imageId]);
+    } else {
+      setSessionUploadIds((prev) => prev.filter((id) => id !== imageId));
+      repo.deleteImage(imageId, deckId).catch(() => {});
+    }
   };
 
   const onSubmit = async (data: CardFormData) => {
     setSaving(true);
+    setError(null);
     try {
       const payload = {
         deckId,
@@ -103,7 +132,14 @@ export function CardForm({ deckId, card, onSuccess, onCancel }: CardFormProps) {
       const result = card
         ? await repo.updateFlashcard(card.id, payload)
         : await repo.createFlashcard(payload);
+
+      for (const id of pendingDeleteIds) {
+        await repo.deleteImage(id, deckId).catch(() => {});
+      }
+
       onSuccess(result);
+    } catch {
+      setError("Failed to save flashcard. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -114,7 +150,7 @@ export function CardForm({ deckId, card, onSuccess, onCancel }: CardFormProps) {
       {(["front", "back"] as const).map((side) => (
         <div key={side} className="rounded-2xl bg-surface/60 p-4 space-y-3">
           <h3 className="font-bold text-text capitalize">
-            {side === "front" ? "❓ Question (Front)" : "✅ Answer (Back)"}
+            {side === "front" ? "Question (Front)" : "Answer (Back)"}
           </h3>
           <textarea
             {...register(`${side}.text`)}
@@ -176,12 +212,15 @@ export function CardForm({ deckId, card, onSuccess, onCancel }: CardFormProps) {
         <label className="mb-1.5 block text-sm font-semibold text-text">Tags</label>
         <TagInput tags={tags} onChange={(t) => setValue("tags", t)} suggestions={tagSuggestions} />
       </div>
+      {error && (
+        <p className="rounded-xl bg-hard/20 px-4 py-2 text-sm text-red-800">{error}</p>
+      )}
       <div className="flex gap-3">
         <Button type="submit" disabled={saving}>
           {saving ? "Saving..." : card ? "Update Card" : "Add Card"}
         </Button>
         {onCancel && (
-          <Button type="button" variant="ghost" onClick={onCancel}>
+          <Button type="button" variant="ghost" onClick={handleCancel}>
             Cancel
           </Button>
         )}

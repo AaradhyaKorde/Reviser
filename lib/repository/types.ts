@@ -40,8 +40,8 @@ export interface IRepository {
 
   // Images
   saveImage(deckId: string, blob: Blob, mimeType: string): Promise<StoredImage>;
-  getImage(id: string): Promise<StoredImage | undefined>;
-  deleteImage(id: string): Promise<void>;
+  getImage(id: string, deckId?: string): Promise<StoredImage | undefined>;
+  deleteImage(id: string, deckId?: string): Promise<void>;
 
   // Sessions
   createSession(data: Omit<StudySession, "id">): Promise<StudySession>;

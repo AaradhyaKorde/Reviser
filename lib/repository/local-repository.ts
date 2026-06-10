@@ -188,11 +188,11 @@ export class LocalRepository implements IRepository {
     return image;
   }
 
-  async getImage(id: string): Promise<StoredImage | undefined> {
+  async getImage(id: string, _deckId?: string): Promise<StoredImage | undefined> {
     return db.images.get(id);
   }
 
-  async deleteImage(id: string): Promise<void> {
+  async deleteImage(id: string, _deckId?: string): Promise<void> {
     await db.images.delete(id);
   }
 

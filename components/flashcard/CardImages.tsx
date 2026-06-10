@@ -6,10 +6,11 @@ import { fileToBlobUrl } from "@/lib/compress-image";
 
 interface CardImagesProps {
   imageIds: string[];
+  deckId: string;
   className?: string;
 }
 
-export function CardImages({ imageIds, className = "" }: CardImagesProps) {
+export function CardImages({ imageIds, deckId, className = "" }: CardImagesProps) {
   const repo = useRepository();
   const [urls, setUrls] = useState<string[]>([]);
 
@@ -18,7 +19,7 @@ export function CardImages({ imageIds, className = "" }: CardImagesProps) {
     const load = async () => {
       const loaded: string[] = [];
       for (const id of imageIds) {
-        const img = await repo.getImage(id);
+        const img = await repo.getImage(id, deckId);
         if (img) loaded.push(fileToBlobUrl(img.blob));
       }
       if (!cancelled) setUrls(loaded);
@@ -29,7 +30,7 @@ export function CardImages({ imageIds, className = "" }: CardImagesProps) {
       urls.forEach((u) => URL.revokeObjectURL(u));
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [imageIds.join(","), repo]);
+  }, [imageIds.join(","), deckId, repo]);
 
   if (urls.length === 0) return null;
 
