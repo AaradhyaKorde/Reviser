@@ -18,6 +18,7 @@ import {
   listAll,
 } from "firebase/storage";
 import { getFirebaseDb, getFirebaseStorage } from "@/lib/firebase/config";
+import { stripUndefined } from "@/lib/firebase/sanitize";
 import { isDue, getNextReviewAt } from "@/lib/spaced-repetition";
 import { blobToBase64, base64ToBlob } from "@/lib/compress-image";
 import type {
@@ -155,7 +156,7 @@ export class FirebaseRepository implements IRepository {
   async createDeck(data: Omit<Deck, "id" | "createdAt" | "updatedAt">): Promise<Deck> {
     const now = Date.now();
     const deck: Deck = { ...data, id: uuidv4(), createdAt: now, updatedAt: now };
-    await setDoc(doc(this.decksCol(), deck.id), deck);
+    await setDoc(doc(this.decksCol(), deck.id), stripUndefined(deck));
     return deck;
   }
 
@@ -163,7 +164,7 @@ export class FirebaseRepository implements IRepository {
     const existing = await this.getDeck(id);
     if (!existing) throw new Error("Deck not found");
     const updated = { ...existing, ...data, updatedAt: Date.now() };
-    await updateDoc(doc(this.decksCol(), id), updated);
+    await updateDoc(doc(this.decksCol(), id), stripUndefined(updated));
     return updated;
   }
 
@@ -219,7 +220,7 @@ export class FirebaseRepository implements IRepository {
   ): Promise<Flashcard> {
     const now = Date.now();
     const card: Flashcard = { ...data, id: uuidv4(), createdAt: now, updatedAt: now };
-    await setDoc(doc(this.flashcardsCol(), card.id), card);
+    await setDoc(doc(this.flashcardsCol(), card.id), stripUndefined(card));
     return card;
   }
 
@@ -230,7 +231,7 @@ export class FirebaseRepository implements IRepository {
     const existing = await this.getFlashcard(id);
     if (!existing) throw new Error("Flashcard not found");
     const updated = { ...existing, ...data, updatedAt: Date.now() };
-    await updateDoc(doc(this.flashcardsCol(), id), updated);
+    await updateDoc(doc(this.flashcardsCol(), id), stripUndefined(updated));
     return updated;
   }
 
@@ -351,7 +352,7 @@ export class FirebaseRepository implements IRepository {
 
   async createSession(data: Omit<StudySession, "id">): Promise<StudySession> {
     const session: StudySession = { ...data, id: uuidv4() };
-    await setDoc(doc(this.sessionsCol(), session.id), session);
+    await setDoc(doc(this.sessionsCol(), session.id), stripUndefined(session));
     return session;
   }
 
@@ -472,7 +473,7 @@ export class FirebaseRepository implements IRepository {
       updatedAt: now,
     };
 
-    await setDoc(doc(this.decksCol(), deck.id), deck);
+    await setDoc(doc(this.decksCol(), deck.id), stripUndefined(deck));
 
     const idMap = new Map<string, string>();
 
@@ -500,7 +501,7 @@ export class FirebaseRepository implements IRepository {
         createdAt: now,
         updatedAt: now,
       };
-      await setDoc(doc(this.flashcardsCol(), newCard.id), newCard);
+      await setDoc(doc(this.flashcardsCol(), newCard.id), stripUndefined(newCard));
     }
 
     return deck;

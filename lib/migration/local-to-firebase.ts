@@ -2,6 +2,7 @@ import { db } from "@/lib/db/schema";
 import type { FirebaseRepository } from "@/lib/repository/firebase-repository";
 import { doc, setDoc } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase/config";
+import { stripUndefined } from "@/lib/firebase/sanitize";
 
 const MIGRATION_KEY = "reviser-firebase-migration-done";
 
@@ -47,7 +48,7 @@ export async function migrateLocalToFirebase(
   for (const deck of decks) {
     await setDoc(
       doc(firestore, "users", userId, "decks", deck.id),
-      deck
+      stripUndefined(deck)
     );
   }
 
@@ -70,14 +71,14 @@ export async function migrateLocalToFirebase(
     };
     await setDoc(
       doc(firestore, "users", userId, "flashcards", card.id),
-      migrated
+      stripUndefined(migrated)
     );
   }
 
   for (const session of sessions) {
     await setDoc(
       doc(firestore, "users", userId, "sessions", session.id),
-      session
+      stripUndefined(session)
     );
   }
 
