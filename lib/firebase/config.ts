@@ -5,7 +5,12 @@ import {
   browserLocalPersistence,
   type Auth,
 } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import {
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  type Firestore,
+} from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
 const firebaseConfig = {
@@ -18,6 +23,7 @@ const firebaseConfig = {
 };
 
 let app: FirebaseApp | undefined;
+let firestore: Firestore | undefined;
 let authPersistenceReady: Promise<Auth | null> | null = null;
 
 export function getFirebaseApp(): FirebaseApp | null {
@@ -51,7 +57,19 @@ export async function getFirebaseAuthAsync(): Promise<Auth | null> {
 
 export function getFirebaseDb() {
   const firebaseApp = getFirebaseApp();
-  return firebaseApp ? getFirestore(firebaseApp) : null;
+  if (!firebaseApp) return null;
+
+  if (!firestore) {
+    try {
+      firestore = initializeFirestore(firebaseApp, {
+        localCache: persistentLocalCache(),
+      });
+    } catch {
+      firestore = getFirestore(firebaseApp);
+    }
+  }
+
+  return firestore;
 }
 
 export function getFirebaseStorage() {

@@ -169,7 +169,7 @@ export class LocalRepository implements IRepository {
     return cards.filter((c) => isDue(c.nextReviewAt, now));
   }
 
-  async rateFlashcard(id: string, difficulty: Difficulty): Promise<Flashcard> {
+  async rateFlashcard(id: string, difficulty: Difficulty, _existing?: Flashcard): Promise<Flashcard> {
     const now = Date.now();
     const existing = await db.flashcards.get(id);
     if (!existing) throw new Error("Flashcard not found");

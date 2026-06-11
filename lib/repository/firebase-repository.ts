@@ -28,6 +28,7 @@ import {
 } from "@/lib/firebase/paths";
 import { isDue, getNextReviewAt } from "@/lib/spaced-repetition";
 import { blobToBase64, base64ToBlob } from "@/lib/compress-image";
+import { getCachedBlob, setCachedBlob } from "@/lib/image-cache";
 import type {
   CardFilterOption,
   DashboardStats,
@@ -40,6 +41,8 @@ import type {
   StudySession,
 } from "@/lib/types";
 import type { IRepository } from "./types";
+import { CollectionCache } from "./collection-cache";
+import { buildDecksWithStats, deriveAllTags, filterAndSortDecks } from "./deck-filters";
 
 function startOfDay(ts: number): number {
   const d = new Date(ts);
@@ -62,6 +65,8 @@ function extensionForMime(mimeType: string): string {
 }
 
 export class FirebaseRepository implements IRepository {
+  private cache = new CollectionCache();
+
   constructor(private userId: string) {}
 
   private get db() {
@@ -97,6 +102,24 @@ export class FirebaseRepository implements IRepository {
     );
   }
 
+  private async fetchSnapshot() {
+    const [decksSnap, cardsSnap, sessionsSnap] = await Promise.all([
+      getDocs(this.decksCol()),
+      getDocs(this.flashcardsCol()),
+      getDocs(this.sessionsCol()),
+    ]);
+    return {
+      decks: decksSnap.docs.map((d) => d.data() as Deck),
+      cards: cardsSnap.docs.map((d) => d.data() as Flashcard),
+      sessions: sessionsSnap.docs.map((d) => d.data() as StudySession),
+      loadedAt: Date.now(),
+    };
+  }
+
+  private async ensureSnapshot() {
+    return this.cache.ensureLoaded(() => this.fetchSnapshot());
+  }
+
   async getDecks(options?: {
     search?: string;
     subject?: string;
@@ -104,63 +127,14 @@ export class FirebaseRepository implements IRepository {
     color?: string;
     sort?: DeckSortOption;
   }): Promise<DeckWithStats[]> {
-    const now = Date.now();
-    const snapshot = await getDocs(this.decksCol());
-    let decks = snapshot.docs.map((d) => d.data() as Deck);
-
-    if (options?.search) {
-      const q = options.search.toLowerCase();
-      decks = decks.filter(
-        (d) =>
-          d.title.toLowerCase().includes(q) ||
-          d.tags.some((t) => t.toLowerCase().includes(q)) ||
-          (d.description?.toLowerCase().includes(q) ?? false)
-      );
-    }
-    if (options?.subject) decks = decks.filter((d) => d.subject === options.subject);
-    if (options?.tag) decks = decks.filter((d) => d.tags.includes(options.tag!));
-    if (options?.color) decks = decks.filter((d) => d.color === options.color);
-
-    const [allCards, allSessions] = await Promise.all([
-      getDocs(this.flashcardsCol()),
-      getDocs(this.sessionsCol()),
-    ]);
-    const cards = allCards.docs.map((d) => d.data() as Flashcard);
-    const sessions = allSessions.docs.map((d) => d.data() as StudySession);
-
-    const withStats: DeckWithStats[] = decks.map((deck) => {
-      const deckCards = cards.filter((c) => c.deckId === deck.id);
-      const deckSessions = sessions.filter((s) => s.deckId === deck.id);
-      const lastStudiedAt =
-        deckSessions.length > 0
-          ? Math.max(...deckSessions.map((s) => s.completedAt))
-          : null;
-      return {
-        ...deck,
-        cardCount: deckCards.length,
-        dueCount: deckCards.filter((c) => isDue(c.nextReviewAt, now)).length,
-        lastStudiedAt,
-      };
-    });
-
-    const sort = options?.sort ?? "created";
-    withStats.sort((a, b) => {
-      switch (sort) {
-        case "name":
-          return a.title.localeCompare(b.title);
-        case "due":
-          return b.dueCount - a.dueCount;
-        case "lastStudied":
-          return (b.lastStudiedAt ?? 0) - (a.lastStudiedAt ?? 0);
-        default:
-          return b.createdAt - a.createdAt;
-      }
-    });
-
-    return withStats;
+    const { decks, cards, sessions } = await this.ensureSnapshot();
+    const withStats = buildDecksWithStats(decks, cards, sessions);
+    return filterAndSortDecks(withStats, options);
   }
 
   async getDeck(id: string): Promise<Deck | undefined> {
+    const cached = this.cache.get()?.decks.find((d) => d.id === id);
+    if (cached) return cached;
     const snap = await getDoc(doc(this.decksCol(), id));
     return snap.exists() ? (snap.data() as Deck) : undefined;
   }
@@ -169,6 +143,7 @@ export class FirebaseRepository implements IRepository {
     const now = Date.now();
     const deck: Deck = { ...data, id: uuidv4(), createdAt: now, updatedAt: now };
     await setDoc(doc(this.decksCol(), deck.id), stripUndefined(deck));
+    this.cache.patchDeck(deck);
     return deck;
   }
 
@@ -177,6 +152,7 @@ export class FirebaseRepository implements IRepository {
     if (!existing) throw new Error("Deck not found");
     const updated = { ...existing, ...data, updatedAt: Date.now() };
     await updateDoc(doc(this.decksCol(), id), stripUndefined(updated));
+    this.cache.patchDeck(updated);
     return updated;
   }
 
@@ -201,6 +177,7 @@ export class FirebaseRepository implements IRepository {
     }
 
     await deleteDoc(doc(this.decksCol(), id));
+    this.cache.removeDeck(id);
   }
 
   async getFlashcards(
@@ -209,10 +186,17 @@ export class FirebaseRepository implements IRepository {
     tag?: string
   ): Promise<Flashcard[]> {
     const now = Date.now();
-    const snapshot = await getDocs(
-      query(this.flashcardsCol(), where("deckId", "==", deckId))
-    );
-    let cards = snapshot.docs.map((d) => d.data() as Flashcard);
+    let cards: Flashcard[];
+
+    if (this.cache.isLoaded) {
+      const snapshot = this.cache.get()!;
+      cards = snapshot.cards.filter((c) => c.deckId === deckId);
+    } else {
+      const snapshot = await getDocs(
+        query(this.flashcardsCol(), where("deckId", "==", deckId))
+      );
+      cards = snapshot.docs.map((d) => d.data() as Flashcard);
+    }
 
     if (filter === "due") cards = cards.filter((c) => isDue(c.nextReviewAt, now));
     else if (filter !== "all") cards = cards.filter((c) => c.difficulty === filter);
@@ -223,6 +207,8 @@ export class FirebaseRepository implements IRepository {
   }
 
   async getFlashcard(id: string): Promise<Flashcard | undefined> {
+    const cached = this.cache.get()?.cards.find((c) => c.id === id);
+    if (cached) return cached;
     const snap = await getDoc(doc(this.flashcardsCol(), id));
     return snap.exists() ? (snap.data() as Flashcard) : undefined;
   }
@@ -233,6 +219,7 @@ export class FirebaseRepository implements IRepository {
     const now = Date.now();
     const card: Flashcard = { ...data, id: uuidv4(), createdAt: now, updatedAt: now };
     await setDoc(doc(this.flashcardsCol(), card.id), stripUndefined(card));
+    this.cache.patchCard(card);
     return card;
   }
 
@@ -244,6 +231,7 @@ export class FirebaseRepository implements IRepository {
     if (!existing) throw new Error("Flashcard not found");
     const updated = { ...existing, ...data, updatedAt: Date.now() };
     await updateDoc(doc(this.flashcardsCol(), id), stripUndefined(updated));
+    this.cache.patchCard(updated);
     return updated;
   }
 
@@ -255,6 +243,7 @@ export class FirebaseRepository implements IRepository {
       await this.deleteImage(imageId, card.deckId);
     }
     await deleteDoc(doc(this.flashcardsCol(), id));
+    this.cache.removeCard(id);
   }
 
   async getDueFlashcards(deckId?: string): Promise<Flashcard[]> {
@@ -263,22 +252,31 @@ export class FirebaseRepository implements IRepository {
     if (deckId) {
       cards = await this.getFlashcards(deckId, "all");
     } else {
-      const snapshot = await getDocs(this.flashcardsCol());
-      cards = snapshot.docs.map((d) => d.data() as Flashcard);
+      const { cards: allCards } = await this.ensureSnapshot();
+      cards = allCards;
     }
     return cards.filter((c) => isDue(c.nextReviewAt, now));
   }
 
-  async rateFlashcard(id: string, difficulty: Difficulty): Promise<Flashcard> {
+  async rateFlashcard(
+    id: string,
+    difficulty: Difficulty,
+    existing?: Flashcard
+  ): Promise<Flashcard> {
     const now = Date.now();
-    const existing = await this.getFlashcard(id);
-    if (!existing) throw new Error("Flashcard not found");
-    return this.updateFlashcard(id, {
+    const card = existing ?? (await this.getFlashcard(id));
+    if (!card) throw new Error("Flashcard not found");
+    const patch = {
       difficulty,
       nextReviewAt: getNextReviewAt(difficulty, now),
       lastReviewedAt: now,
-      reviewCount: existing.reviewCount + 1,
-    });
+      reviewCount: card.reviewCount + 1,
+      updatedAt: now,
+    };
+    await updateDoc(doc(this.flashcardsCol(), id), stripUndefined(patch));
+    const updated: Flashcard = { ...card, ...patch };
+    this.cache.patchCard(updated);
+    return updated;
   }
 
   async saveImage(deckId: string, blob: Blob, mimeType: string): Promise<StoredImage> {
@@ -289,17 +287,37 @@ export class FirebaseRepository implements IRepository {
       contentType: mimeType,
       customMetadata: { deckId, imageId: id },
     });
+    setCachedBlob(deckId, id, blob);
     return { id, blob, mimeType, deckId, storagePath };
   }
 
   async getImage(id: string, deckIdHint?: string): Promise<StoredImage | undefined> {
     if (deckIdHint) {
-      return this.fetchImageById(id, deckIdHint);
+      const cached = getCachedBlob(deckIdHint, id);
+      if (cached) {
+        return { id, blob: cached, mimeType: cached.type, deckId: deckIdHint };
+      }
+      const img = await this.fetchImageById(id, deckIdHint);
+      if (img) setCachedBlob(deckIdHint, id, img.blob);
+      return img;
     }
-    const deckSnap = await getDocs(this.decksCol());
-    for (const deckDoc of deckSnap.docs) {
-      const img = await this.fetchImageById(id, deckDoc.id);
-      if (img) return img;
+
+    const snapshot = this.cache.get();
+    const deckIds = snapshot?.decks.map((d) => d.id) ?? [];
+    if (deckIds.length === 0) {
+      const deckSnap = await getDocs(this.decksCol());
+      deckIds.push(...deckSnap.docs.map((d) => d.id));
+    }
+    for (const deckId of deckIds) {
+      const cached = getCachedBlob(deckId, id);
+      if (cached) {
+        return { id, blob: cached, mimeType: cached.type, deckId };
+      }
+      const img = await this.fetchImageById(id, deckId);
+      if (img) {
+        setCachedBlob(deckId, id, img.blob);
+        return img;
+      }
     }
     return undefined;
   }
@@ -338,9 +356,14 @@ export class FirebaseRepository implements IRepository {
       await this.deleteImageFromStorage(id, deckIdHint);
       return;
     }
-    const deckSnap = await getDocs(this.decksCol());
-    for (const deckDoc of deckSnap.docs) {
-      const deleted = await this.deleteImageFromStorage(id, deckDoc.id);
+    const snapshot = this.cache.get();
+    const deckIds = snapshot?.decks.map((d) => d.id) ?? [];
+    if (deckIds.length === 0) {
+      const deckSnap = await getDocs(this.decksCol());
+      deckIds.push(...deckSnap.docs.map((d) => d.id));
+    }
+    for (const deckId of deckIds) {
+      const deleted = await this.deleteImageFromStorage(id, deckId);
       if (deleted) return;
     }
   }
@@ -365,31 +388,19 @@ export class FirebaseRepository implements IRepository {
   async createSession(data: Omit<StudySession, "id">): Promise<StudySession> {
     const session: StudySession = { ...data, id: uuidv4() };
     await setDoc(doc(this.sessionsCol(), session.id), stripUndefined(session));
+    this.cache.appendSession(session);
     return session;
   }
 
   async getSessions(deckId?: string): Promise<StudySession[]> {
-    let snapshot;
-    if (deckId) {
-      snapshot = await getDocs(query(this.sessionsCol(), where("deckId", "==", deckId)));
-    } else {
-      snapshot = await getDocs(this.sessionsCol());
-    }
-    return snapshot.docs
-      .map((d) => d.data() as StudySession)
-      .sort((a, b) => b.completedAt - a.completedAt);
+    const { sessions } = await this.ensureSnapshot();
+    const filtered = deckId ? sessions.filter((s) => s.deckId === deckId) : sessions;
+    return filtered.sort((a, b) => b.completedAt - a.completedAt);
   }
 
   async getDashboardStats(): Promise<DashboardStats> {
     const now = Date.now();
-    const [decksSnap, cardsSnap, sessionsSnap] = await Promise.all([
-      getDocs(this.decksCol()),
-      getDocs(this.flashcardsCol()),
-      getDocs(this.sessionsCol()),
-    ]);
-    const decks = decksSnap.docs.map((d) => d.data() as Deck);
-    const cards = cardsSnap.docs.map((d) => d.data() as Flashcard);
-    const sessions = sessionsSnap.docs.map((d) => d.data() as StudySession);
+    const { decks, cards, sessions } = await this.ensureSnapshot();
     const dueToday = cards.filter((c) => isDue(c.nextReviewAt, now)).length;
 
     const subjectCounts = new Map<string, number>();
@@ -438,16 +449,8 @@ export class FirebaseRepository implements IRepository {
   }
 
   async getAllTags(): Promise<string[]> {
-    const [decksSnap, cardsSnap] = await Promise.all([
-      getDocs(this.decksCol()),
-      getDocs(this.flashcardsCol()),
-    ]);
-    const tags = new Set<string>();
-    decksSnap.docs.forEach((d) => (d.data() as Deck).tags.forEach((t) => tags.add(t)));
-    cardsSnap.docs.forEach((d) =>
-      (d.data() as Flashcard).tags.forEach((t) => tags.add(t))
-    );
-    return Array.from(tags).sort();
+    const { decks, cards } = await this.ensureSnapshot();
+    return deriveAllTags(decks, cards);
   }
 
   async exportDeck(deckId: string): Promise<string> {
@@ -516,10 +519,14 @@ export class FirebaseRepository implements IRepository {
       await setDoc(doc(this.flashcardsCol(), newCard.id), stripUndefined(newCard));
     }
 
+    this.cache.invalidate();
     return deck;
   }
 
   async hasAnyDecks(): Promise<boolean> {
+    if (this.cache.isLoaded) {
+      return (this.cache.get()?.decks.length ?? 0) > 0;
+    }
     const snapshot = await getDocs(this.decksCol());
     return !snapshot.empty;
   }

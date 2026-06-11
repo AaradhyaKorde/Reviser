@@ -9,6 +9,7 @@ import { TagInput } from "@/components/ui/TagInput";
 import { Button } from "@/components/ui/Button";
 import { useRepository } from "@/lib/repository/context";
 import { compressImage, fileToBlobUrl } from "@/lib/compress-image";
+import { getOrFetchImage } from "@/lib/image-cache";
 
 interface SideForm {
   text: string;
@@ -67,8 +68,8 @@ export function CardForm({ deckId, card, onSuccess, onCancel }: CardFormProps) {
       const allIds = [...frontImageIds, ...backImageIds];
       const urls: Record<string, string> = {};
       for (const id of allIds) {
-        const img = await repo.getImage(id, deckId);
-        if (img) urls[id] = fileToBlobUrl(img.blob);
+        const blob = await getOrFetchImage(repo, deckId, id);
+        if (blob) urls[id] = fileToBlobUrl(blob);
       }
       setPreviewUrls(urls);
     };

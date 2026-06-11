@@ -36,7 +36,7 @@ export interface IRepository {
   ): Promise<Flashcard>;
   deleteFlashcard(id: string): Promise<void>;
   getDueFlashcards(deckId?: string): Promise<Flashcard[]>;
-  rateFlashcard(id: string, difficulty: Difficulty): Promise<Flashcard>;
+  rateFlashcard(id: string, difficulty: Difficulty, existing?: Flashcard): Promise<Flashcard>;
 
   // Images
   saveImage(deckId: string, blob: Blob, mimeType: string): Promise<StoredImage>;

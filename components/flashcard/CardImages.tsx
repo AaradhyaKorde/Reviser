@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRepository } from "@/lib/repository/context";
+import { getOrFetchImage } from "@/lib/image-cache";
 import { fileToBlobUrl } from "@/lib/compress-image";
 
 interface CardImagesProps {
@@ -19,8 +20,8 @@ export function CardImages({ imageIds, deckId, className = "" }: CardImagesProps
     const load = async () => {
       const loaded: string[] = [];
       for (const id of imageIds) {
-        const img = await repo.getImage(id, deckId);
-        if (img) loaded.push(fileToBlobUrl(img.blob));
+        const blob = await getOrFetchImage(repo, deckId, id);
+        if (blob) loaded.push(fileToBlobUrl(blob));
       }
       if (!cancelled) setUrls(loaded);
     };

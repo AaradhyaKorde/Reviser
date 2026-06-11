@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import confetti from "canvas-confetti";
 import type { Difficulty, Flashcard, SessionRating } from "@/lib/types";
 import { useRepository } from "@/lib/repository/context";
+import { prefetchImages } from "@/lib/image-cache";
 import { FlashcardFlip } from "@/components/flashcard/FlashcardFlip";
 import { DifficultyRating } from "@/components/flashcard/DifficultyRating";
 import { ProgressBar } from "@/components/ui/ProgressBar";
@@ -41,6 +42,7 @@ export function ReviseSession({ deckId, mode = "due", global = false }: ReviseSe
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [rateError, setRateError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [startedAt] = useState(Date.now());
 
   useEffect(() => {
@@ -59,8 +61,12 @@ export function ReviseSession({ deckId, mode = "due", global = false }: ReviseSe
         } else {
           loaded = [];
         }
-        setCards(shuffle(loaded));
-        if (loaded.length > 0) stopwatch.start();
+        const shuffled = shuffle(loaded);
+        setCards(shuffled);
+        if (shuffled.length > 0) {
+          stopwatch.start();
+          prefetchImages(repo, shuffled);
+        }
       } catch {
         setLoadError("Failed to load cards. Please try again.");
       } finally {
@@ -79,59 +85,82 @@ export function ReviseSession({ deckId, mode = "due", global = false }: ReviseSe
     return c;
   }, [ratings]);
 
-  const finishSession = useCallback(async () => {
-    const durationMs = stopwatch.getElapsed();
-    stopwatch.pause();
-    if (deckId && ratings.length > 0) {
-      await repo.createSession({
-        deckId,
-        startedAt,
-        completedAt: Date.now(),
-        durationMs,
-        cardsReviewed: ratings.length,
-        ratings,
-      });
-    } else if (global && ratings.length > 0) {
-      const byDeck = new Map<string, SessionRating[]>();
-      for (const r of ratings) {
-        const card = cards.find((c) => c.id === r.cardId);
-        if (card) {
-          const list = byDeck.get(card.deckId) ?? [];
-          list.push(r);
-          byDeck.set(card.deckId, list);
+  const finishSession = useCallback(
+    async (sessionRatings: SessionRating[]) => {
+      const durationMs = stopwatch.getElapsed();
+      stopwatch.pause();
+
+      try {
+        if (deckId && sessionRatings.length > 0) {
+          await repo.createSession({
+            deckId,
+            startedAt,
+            completedAt: Date.now(),
+            durationMs,
+            cardsReviewed: sessionRatings.length,
+            ratings: sessionRatings,
+          });
+        } else if (global && sessionRatings.length > 0) {
+          const byDeck = new Map<string, SessionRating[]>();
+          for (const r of sessionRatings) {
+            const card = cards.find((c) => c.id === r.cardId);
+            if (card) {
+              const list = byDeck.get(card.deckId) ?? [];
+              list.push(r);
+              byDeck.set(card.deckId, list);
+            }
+          }
+          for (const [dId, deckRatings] of byDeck) {
+            await repo.createSession({
+              deckId: dId,
+              startedAt,
+              completedAt: Date.now(),
+              durationMs: Math.round(durationMs / byDeck.size),
+              cardsReviewed: deckRatings.length,
+              ratings: deckRatings,
+            });
+          }
         }
+        confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
+      } catch {
+        setRateError("Failed to save session. Your ratings were saved.");
       }
-      for (const [dId, deckRatings] of byDeck) {
-        await repo.createSession({
-          deckId: dId,
-          startedAt,
-          completedAt: Date.now(),
-          durationMs: Math.round(durationMs / byDeck.size),
-          cardsReviewed: deckRatings.length,
-          ratings: deckRatings,
-        });
-      }
-    }
-    confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
-    setDone(true);
-  }, [deckId, global, ratings, cards, repo, startedAt, stopwatch]);
+
+      setDone(true);
+    },
+    [deckId, global, cards, repo, startedAt, stopwatch]
+  );
 
   const handleRate = async (difficulty: Difficulty) => {
-    if (!current) return;
-    setRateError(null);
-    try {
-      await repo.rateFlashcard(current.id, difficulty);
-      const newRatings = [...ratings, { cardId: current.id, difficulty }];
-      setRatings(newRatings);
-      setFlipped(false);
+    if (!current || saving) return;
 
-      if (index + 1 >= cards.length) {
-        await finishSession();
-      } else {
-        setIndex(index + 1);
+    const newRatings: SessionRating[] = [
+      ...ratings,
+      { cardId: current.id, difficulty },
+    ];
+    const isLast = index + 1 >= cards.length;
+
+    setRateError(null);
+    setSaving(true);
+    setRatings(newRatings);
+    setFlipped(false);
+
+    if (isLast) {
+      setDone(true);
+    } else {
+      setIndex(index + 1);
+    }
+
+    try {
+      await repo.rateFlashcard(current.id, difficulty, current);
+      if (isLast) {
+        finishSession(newRatings);
       }
     } catch {
       setRateError("Failed to save rating. Please try again.");
+      if (isLast) setDone(false);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -206,7 +235,7 @@ export function ReviseSession({ deckId, mode = "due", global = false }: ReviseSe
         {rateError && (
           <p className="rounded-xl bg-hard/20 px-4 py-2 text-sm text-red-800">{rateError}</p>
         )}
-        {flipped && <DifficultyRating onRate={handleRate} />}
+        {flipped && <DifficultyRating onRate={handleRate} disabled={saving} />}
         {!flipped && (
           <p className="text-sm text-text-muted">Tap the card to flip it over</p>
         )}
