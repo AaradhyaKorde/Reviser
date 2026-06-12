@@ -221,16 +221,18 @@ export function ReviseSession({ deckId, mode = "due", global = false }: ReviseSe
         <ProgressBar current={index} total={cards.length} />
       </div>
 
-      <main className="flex flex-1 flex-col items-center justify-center gap-6 p-4 overflow-y-auto">
+      <main className="flex flex-1 min-h-0 flex-col items-center justify-center gap-6 overflow-y-auto p-4">
         {current && (
-          <FlashcardFlip
-            deckId={current.deckId}
-            front={current.front}
-            back={current.back}
-            flipped={flipped}
-            onFlip={() => setFlipped(!flipped)}
-            color={current.color}
-          />
+          <div className="w-full max-w-lg shrink-0">
+            <FlashcardFlip
+              deckId={current.deckId}
+              front={current.front}
+              back={current.back}
+              flipped={flipped}
+              onFlip={() => setFlipped(!flipped)}
+              color={current.color}
+            />
+          </div>
         )}
         {rateError && (
           <p className="rounded-xl bg-hard/20 px-4 py-2 text-sm text-red-800">{rateError}</p>

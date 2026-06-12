@@ -24,8 +24,9 @@ export function FlashcardFlip({ deckId, front, back, flipped, onFlip, color }: F
   };
 
   return (
-    <div className="flip-card w-full max-w-lg mx-auto">
+    <div className="flip-card mx-auto h-[min(calc(100dvh-15rem),32rem)] w-full max-w-lg">
       <motion.div
+        className="h-full"
         style={{ x }}
         drag="x"
         dragConstraints={{ left: 0, right: 0 }}
@@ -33,7 +34,7 @@ export function FlashcardFlip({ deckId, front, back, flipped, onFlip, color }: F
         onDragEnd={handleDragEnd}
       >
         <motion.div
-          className="flip-card-inner relative min-h-[320px] md:min-h-[400px] cursor-pointer"
+          className="flip-card-inner relative h-full min-h-[240px] cursor-pointer"
           animate={{ rotateY: flipped ? 180 : 0 }}
           transition={{ duration: 0.6, ease: [0.4, 0, 0.2, 1] }}
           style={{ transformStyle: "preserve-3d" }}
@@ -41,13 +42,13 @@ export function FlashcardFlip({ deckId, front, back, flipped, onFlip, color }: F
           whileTap={{ scale: 0.98 }}
         >
           <div
-            className="flip-card-front absolute inset-0 flex flex-col rounded-3xl border-4 border-primary/20 p-6 card-shadow-lg"
+            className="flip-card-front absolute inset-0 flex flex-col overflow-hidden rounded-3xl border-4 border-primary/20 p-6 card-shadow-lg"
             style={{ backgroundColor: color ?? "#dcfce7" }}
           >
             <CardContent deckId={deckId} label="Question" side={front} hint="Tap to reveal answer" />
           </div>
           <div
-            className="flip-card-back absolute inset-0 flex flex-col rounded-3xl border-4 border-primary/30 p-6 card-shadow-lg"
+            className="flip-card-back absolute inset-0 flex flex-col overflow-hidden rounded-3xl border-4 border-primary/30 p-6 card-shadow-lg"
             style={{ backgroundColor: color ?? "#bbf7d0" }}
           >
             <CardContent deckId={deckId} label="Answer" side={back} hint="Tap to flip back" />
@@ -70,15 +71,15 @@ function CardContent({
   hint: string;
 }) {
   return (
-    <>
-      <span className="mb-2 text-xs font-bold uppercase tracking-wider text-primary">
+    <div className="flex h-full min-h-0 flex-col">
+      <span className="mb-2 shrink-0 text-xs font-bold uppercase tracking-wider text-primary">
         {label}
       </span>
-      <div className="flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <p className="whitespace-pre-wrap text-lg font-medium text-text">{side.text || "—"}</p>
         <CardImages imageIds={side.imageIds} deckId={deckId} className="mt-4" />
       </div>
-      <p className="mt-4 text-center text-sm text-text-muted">{hint} — swipe or tap</p>
-    </>
+      <p className="mt-4 shrink-0 text-center text-sm text-text-muted">{hint} — swipe or tap</p>
+    </div>
   );
 }
