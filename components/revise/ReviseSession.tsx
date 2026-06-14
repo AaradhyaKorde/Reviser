@@ -65,7 +65,7 @@ export function ReviseSession({ deckId, mode = "due", global = false }: ReviseSe
         setCards(shuffled);
         if (shuffled.length > 0) {
           stopwatch.start();
-          prefetchImages(repo, shuffled);
+          prefetchImages(repo, shuffled, { startIndex: 0 });
         }
       } catch {
         setLoadError("Failed to load cards. Please try again.");
@@ -78,6 +78,12 @@ export function ReviseSession({ deckId, mode = "due", global = false }: ReviseSe
   }, [deckId, mode, global, repo]);
 
   const current = cards[index];
+
+  useEffect(() => {
+    if (cards.length > 0) {
+      prefetchImages(repo, cards, { startIndex: index });
+    }
+  }, [index, cards, repo]);
 
   const counts = useMemo(() => {
     const c = { easy: 0, medium: 0, hard: 0 };

@@ -92,6 +92,7 @@ export interface StoredImage {
   mimeType: string;
   deckId: string;
   storagePath?: string;
+  cachedAt?: number;
 }
 
 export interface SessionRating {

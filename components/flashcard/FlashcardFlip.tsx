@@ -45,13 +45,25 @@ export function FlashcardFlip({ deckId, front, back, flipped, onFlip, color }: F
             className="flip-card-front absolute inset-0 flex flex-col overflow-hidden rounded-3xl border-4 border-primary/20 p-6 card-shadow-lg"
             style={{ backgroundColor: color ?? "#dcfce7" }}
           >
-            <CardContent deckId={deckId} label="Question" side={front} hint="Tap to reveal answer" />
+            <CardContent
+              deckId={deckId}
+              label="Question"
+              side={front}
+              hint="Tap to reveal answer"
+              imagesActive={!flipped}
+            />
           </div>
           <div
             className="flip-card-back absolute inset-0 flex flex-col overflow-hidden rounded-3xl border-4 border-primary/30 p-6 card-shadow-lg"
             style={{ backgroundColor: color ?? "#bbf7d0" }}
           >
-            <CardContent deckId={deckId} label="Answer" side={back} hint="Tap to flip back" />
+            <CardContent
+              deckId={deckId}
+              label="Answer"
+              side={back}
+              hint="Tap to flip back"
+              imagesActive={flipped}
+            />
           </div>
         </motion.div>
       </motion.div>
@@ -64,11 +76,13 @@ function CardContent({
   label,
   side,
   hint,
+  imagesActive,
 }: {
   deckId: string;
   label: string;
   side: CardSide;
   hint: string;
+  imagesActive: boolean;
 }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -77,7 +91,12 @@ function CardContent({
       </span>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <p className="whitespace-pre-wrap text-lg font-medium text-text">{side.text || "—"}</p>
-        <CardImages imageIds={side.imageIds} deckId={deckId} className="mt-4" />
+        <CardImages
+          imageIds={side.imageIds}
+          deckId={deckId}
+          className="mt-4"
+          active={imagesActive}
+        />
       </div>
       <p className="mt-4 shrink-0 text-center text-sm text-text-muted">{hint} — swipe or tap</p>
     </div>

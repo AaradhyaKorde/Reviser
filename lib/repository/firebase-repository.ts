@@ -28,7 +28,7 @@ import {
 } from "@/lib/firebase/paths";
 import { isDue, getNextReviewAt } from "@/lib/spaced-repetition";
 import { blobToBase64, base64ToBlob } from "@/lib/compress-image";
-import { getCachedBlob, setCachedBlob } from "@/lib/image-cache";
+import { getCachedBlob, setCachedBlob, setImageExtension, getImageExtension } from "@/lib/image-cache";
 import type {
   CardFilterOption,
   DashboardStats,
@@ -281,13 +281,15 @@ export class FirebaseRepository implements IRepository {
 
   async saveImage(deckId: string, blob: Blob, mimeType: string): Promise<StoredImage> {
     const id = uuidv4();
+    const ext = extensionForMime(mimeType);
     const storagePath = this.imagePath(deckId, id, mimeType);
     const storageRef = ref(this.storage, storagePath);
     await uploadBytes(storageRef, blob, {
       contentType: mimeType,
-      customMetadata: { deckId, imageId: id },
+      customMetadata: { deckId, imageId: id, extension: ext },
     });
     setCachedBlob(deckId, id, blob);
+    setImageExtension(deckId, id, ext);
     return { id, blob, mimeType, deckId, storagePath };
   }
 
@@ -326,7 +328,11 @@ export class FirebaseRepository implements IRepository {
     imageId: string,
     deckId: string
   ): Promise<StoredImage | undefined> {
-    const extensions = ["jpg", "png", "webp", "gif", "bin"];
+    const knownExt = getImageExtension(deckId, imageId);
+    const extensions = knownExt
+      ? [knownExt]
+      : ["webp", "jpg", "png", "gif", "bin"];
+
     for (const ext of extensions) {
       const storagePath = imageStoragePath(this.userId, deckId, imageId, ext);
       try {
@@ -343,9 +349,10 @@ export class FirebaseRepository implements IRepository {
                   ? "image/gif"
                   : "application/octet-stream";
         const blob = new Blob([bytes], { type: mimeType });
+        setImageExtension(deckId, imageId, ext);
         return { id: imageId, blob, mimeType, deckId, storagePath };
       } catch {
-        // try next extension
+        if (knownExt) break;
       }
     }
     return undefined;
